@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plattegrond Viewer</title>
+  <style>
+    :root { --border:#d0d7de; --bg:#fff; --text:#0b1320; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:var(--text); background:#f6f8fa; }
+    header { position: sticky; top:0; background:var(--bg); border-bottom:1px solid var(--border); padding:10px 12px; z-index: 10; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    input, select, button { font-size:16px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:#fff; }
+    input { flex: 1 1 280px; }
+    button { cursor:pointer; }
+    main { padding:12px; }
+    .panel { background:var(--bg); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    #frameWrap { width:100%; height: calc(100vh - 150px); background:#fff; }
+    iframe, object { width:100%; height:100%; border:0; display:block; }
+    .hint { font-size:13px; opacity:.8; padding:8px 12px; border-top:1px solid var(--border); }
+    code { background:#f0f2f4; padding:2px 6px; border-radius:6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="row">
+      <input id="fileUrl" type="url" placeholder="Plak SharePoint URL naar SVG of PDF" />
+      <select id="fileType" style="width:140px;">
+        <option value="auto">Auto</option>
+        <option value="svg">SVG</option>
+        <option value="pdf">PDF</option>
+      </select>
+      <button id="btnOpen">Open</button>
+      <button id="btnCopyLink">Kopieer viewer-link</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="panel">
+      <div id="frameWrap"></div>
+      <div class="hint">
+        Gebruik query parameters: <code>?url=...</code> (en optioneel <code>&type=svg</code> of <code>&type=pdf</code>)
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const $ = (s) => document.querySelector(s);
+
+    function getParam(name) {
+      const u = new URL(location.href);
+      return u.searchParams.get(name) || "";
+    }
+
+    function guessType(url) {
+      const u = (url || "").toLowerCase();
+      if (u.includes(".pdf")) return "pdf";
+      if (u.includes(".svg")) return "svg";
+      return "svg"; // default
+    }
+
+    function render(url, type) {
+      if (!url) return;
+
+      const chosen = type === "auto" ? guessType(url) : type;
+      const wrap = $("#frameWrap");
+      wrap.innerHTML = "";
+
+      if (chosen === "pdf") {
+        const iframe = document.createElement("iframe");
+        iframe.src = url;
+        iframe.loading = "lazy";
+        wrap.appendChild(iframe);
+      } else {
+        // SVG via <object>: vaak het meest tolerant met M365 auth,
+        // maar: je kunt de SVG inhoud dan niet “programmeren” (cross-origin).
+        const obj = document.createElement("object");
+        obj.type = "image/svg+xml";
+        obj.data = url;
+        wrap.appendChild(obj);
+      }
+    }
+
+    function setUrlParams(url, type) {
+      const u = new URL(location.href);
+      u.searchParams.set("url", url);
+      if (type && type !== "auto") u.searchParams.set("type", type);
+      else u.searchParams.delete("type");
+      history.replaceState({}, "", u.toString());
+    }
+
+    $("#btnOpen").addEventListener("click", () => {
+      const url = $("#fileUrl").value.trim();
+      const type = $("#fileType").value;
+      setUrlParams(url, type);
+      render(url, type);
+    });
+
+    $("#btnCopyLink").addEventListener("click", async () => {
+      const url = $("#fileUrl").value.trim();
+      const type = $("#fileType").value;
+      const u = new URL(location.href);
+      u.searchParams.set("url", url);
+      if (type && type !== "auto") u.searchParams.set("type", type);
+      else u.searchParams.delete("type");
+
+      try {
+        await navigator.clipboard.writeText(u.toString());
+        alert("Viewer-link gekopieerd.");
+      } catch {
+        prompt("Kopieer deze link:", u.toString());
+      }
+    });
+
+    // init from query
+    (function init() {
+      const url = getParam("url");
+      const type = getParam("type") || "auto";
+      if (url) {
+        $("#fileUrl").value = url;
+        $("#fileType").value = ["auto","svg","pdf"].includes(type) ? type : "auto";
+        render(url, $("#fileType").value);
+      }
+    })();
+  </script>
+</body>
+</html>
